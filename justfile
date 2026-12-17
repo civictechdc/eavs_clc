@@ -16,6 +16,10 @@ format:
     ruff format
     ruff check --fix
 
+# Run pytest regression suite
+test:
+    uv run pytest -v
+
 # Build reproducible Tableau export tables (Parquet + CSV)
 export-tableau:
     uv run -m eavs.export_tableau
