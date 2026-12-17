@@ -40,9 +40,16 @@ tests = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Older files that were never formatted.
+extend-exclude = [
+    "eavs/clean.py",
+    "usda_ers/clean.py",
+    "usda_ers/download.py",
+]
 src = [
     "eavs/**/*.py",
     "usda_ers/**/*.py",
+    "tests/**/*.py",
 ]
 
 [tool.ruff.lint]
