@@ -57,6 +57,10 @@ columns:
   - raw_name: reg_dup
     dtype: int64
 
+  # reg_updt = A3e in 2024 (replaces 2020-2022 split reg_injurischng + reg_outjurischng).
+  - raw_name: reg_updt
+    dtype: int64
+
   # reg_rej = A3f in the 2024 survey instrument (renumbered from A3e in 2022).
   - raw_name: reg_rej
     dtype: int64
@@ -155,10 +159,34 @@ columns:
   - raw_name: remov_tot
     dtype: int64
 
+  - raw_name: remov_moved
+    dtype: int64
+
+  - raw_name: remov_death
+    dtype: int64
+
   - raw_name: remov_convic
     dtype: int64
 
   - raw_name: remov_novote
+    dtype: int64
+
+  - raw_name: remov_incomp
+    dtype: int64
+
+  - raw_name: remov_voterreq
+    dtype: int64
+
+  - raw_name: remov_duplicate
+    dtype: int64
+
+  - raw_name: remov_oth1
+    dtype: int64
+
+  - raw_name: remov_oth2
+    dtype: int64
+
+  - raw_name: remov_oth3
     dtype: int64
 
   # --- Section C (mail/UOCAVA transmittal and rejection) ---
