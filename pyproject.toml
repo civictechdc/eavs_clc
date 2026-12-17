@@ -40,9 +40,15 @@ tests = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Untouched legacy single-year scripts outside the timeseries pipeline.
+extend-exclude = [
+    "eavs/clean.py",
+    "usda_ers/download.py",
+]
 src = [
     "eavs/**/*.py",
     "usda_ers/**/*.py",
+    "tests/**/*.py",
 ]
 
 [tool.ruff.lint]
