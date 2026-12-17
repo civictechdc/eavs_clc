@@ -85,8 +85,9 @@ This downloads the raw data into `data/raw/{year}/{version}/`. It also verifies 
 After downloading (the manifest includes the EAC Time Series file, `timeseries` version `2.0`), run:
 
 ```bash
-uv run -m eavs.clean_timeseries   # writes data/cleaned/timeseries.parquet
+uv run -m eavs.clean_timeseries   # writes data/cleaned/timeseries.parquet (+ missingness & anomaly logs)
 uv run -m eavs.aggregate          # writes data/processed/state_rates.parquet
+uv run -m eavs.export_tableau     # writes data/processed/tableau/tableau_{totals,breakdowns,rates}.{parquet,csv}
 ```
 
 `clean_timeseries` keeps the EAC's column names and stops with one error listing any expected columns missing from the raw file. `aggregate` builds state-year rates for 2020, 2022 and 2024 and needs the CVAP file described below.

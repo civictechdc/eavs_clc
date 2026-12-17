@@ -15,3 +15,7 @@ lint:
 format:
     ruff format
     ruff check --fix
+
+# Build reproducible Tableau export tables (Parquet + CSV)
+export-tableau:
+    uv run -m eavs.export_tableau
