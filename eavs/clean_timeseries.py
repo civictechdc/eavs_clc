@@ -7,8 +7,15 @@ import pyarrow as pa
 from yaml import safe_load
 
 from eavs.config import CLEANED_DATA_DIR, RAW_DATA_DIR
+from eavs.fips import derive_county_fips, normalize_fips_series, normalize_state_full
 
 COLUMN_METADATA_DIR = Path(__file__).parent / "assets" / "column_mappings"
+
+
+def _to_nullable_str(val: object) -> str | None:
+    if val is None or pd.isna(val) or val == "":
+        return None
+    return str(val)
 
 
 def load_column_mapping(year: str, version: str) -> list:
@@ -37,7 +44,10 @@ def load_column_mapping(year: str, version: str) -> list:
     )
 
 
-def clean_timeseries() -> pd.DataFrame:
+def clean_timeseries(
+    raw_path: Path | None = None,
+    out_path: Path | None = None,
+) -> pd.DataFrame:
     """Clean the EAVS timeseries dataset (version 2.0, covering 2004–2024).
 
     Reads column mappings from `eavs/assets/column_mappings/timeseries.yaml`,
@@ -62,45 +72,51 @@ def clean_timeseries() -> pd.DataFrame:
     # to avoid ArrowInvalid truncation errors on older survey-year rows that stored
     # fractional aggregates.
     string_raw_names = {
-        col["raw_name"]
-        for col in metadata
-        if col.get("dtype", "").startswith("str")
+        col["raw_name"] for col in metadata if col.get("dtype", "").startswith("str")
     }
-    read_dtypes = {raw: "string[pyarrow]" for raw in string_raw_names}
+    read_converters = {raw: _to_nullable_str for raw in string_raw_names}
 
-    # Find raw file — exactly one spreadsheet must be present in the version folder.
-    raw_ts_dir = RAW_DATA_DIR / "timeseries" / version
-    # Exclude _Appended_Labels variants — same data, different column-naming convention,
-    # not used by this pipeline.
-    files = (
-        [
-            f for f in raw_ts_dir.glob("*")
-            if f.suffix.lower() in (".csv", ".xls", ".xlsx")
-            and "_Appended_Labels" not in f.name
-        ]
-        if raw_ts_dir.exists()
-        else []
-    )
-    if not files:
-        raise RuntimeError(f"No timeseries raw file found in {raw_ts_dir}")
-    if len(files) > 1:
-        raise RuntimeError(
-            f"Multiple raw files found in {raw_ts_dir}: {[f.name for f in files]}. "
-            "Remove all but the canonical file to avoid silently loading the wrong one."
+    if raw_path is not None:
+        data_path = Path(raw_path)
+    else:
+        # Find raw file — exactly one spreadsheet must be present in the version folder.
+        raw_ts_dir = RAW_DATA_DIR / "timeseries" / version
+        # Exclude _Appended_Labels variants — same data, different column-naming convention,
+        # not used by this pipeline.
+        files = (
+            [
+                f
+                for f in raw_ts_dir.glob("*")
+                if f.suffix.lower() in (".csv", ".xls", ".xlsx")
+                and "_Appended_Labels" not in f.name
+            ]
+            if raw_ts_dir.exists()
+            else []
         )
-
-    data_path = files[0]
+        if not files:
+            raise RuntimeError(f"No timeseries raw file found in {raw_ts_dir}")
+        if len(files) > 1:
+            raise RuntimeError(
+                f"Multiple raw files found in {raw_ts_dir}: {[f.name for f in files]}. "
+                "Remove all but the canonical file to avoid silently loading the wrong one."
+            )
+        data_path = files[0]
     logger.info(f"Loading timeseries raw file: {data_path}")
 
     try:
         if data_path.suffix.lower() == ".csv":
-            df = pd.read_csv(data_path, dtype=read_dtypes or None)
+            df = pd.read_csv(
+                data_path,
+                converters=read_converters or None,
+                dtype_backend="pyarrow",
+                na_values=["Does not apply", "Data not available", "Valid skip"],
+            )
         else:
             df = pd.read_excel(
                 data_path,
                 engine="calamine",
                 dtype_backend="pyarrow",
-                dtype=read_dtypes or None,
+                converters=read_converters or None,
                 na_values=["Does not apply", "Data not available", "Valid skip"],
             )
     except Exception as e:
@@ -124,19 +140,19 @@ def clean_timeseries() -> pd.DataFrame:
             "Check that the timeseries.yaml raw_name values match the actual file columns."
         )
 
-    # Normalize FIPS to 5-digit string.
+    # Preserve full jurisdiction FIPS codes and derive 5-digit county_fips for joins.
     if "FIPSCode" in df.columns:
-        try:
-            df["FIPSCode"] = df["FIPSCode"].astype(str).str.zfill(5).str[:5]
-        except Exception as e:
-            logger.warning(f"FIPS normalization failed: {e}")
+        df["FIPSCode"] = normalize_fips_series(df["FIPSCode"])
+        county_fips = derive_county_fips(
+            df["FIPSCode"], df["State_Abbr"] if "State_Abbr" in df.columns else None
+        )
+        df.insert(df.columns.get_loc("FIPSCode") + 1, "county_fips", county_fips)
 
-    # Normalize year to nullable int.
+    df = normalize_state_full(df)
+
+    # Use Arrow int64 for Year so boolean masks match the Arrow column backend.
     if "Year" in df.columns:
-        try:
-            df["Year"] = pd.to_numeric(df["Year"], errors="coerce").astype(pd.Int64Dtype())
-        except Exception as e:
-            logger.warning(f"Year normalization failed: {e}")
+        df["Year"] = pd.to_numeric(df["Year"], errors="coerce").astype(pd.ArrowDtype(pa.int64()))
 
     # Pandera schema validation — failures are logged, write still proceeds.
     schema_path = Path(__file__).parent / "assets" / "timeseries_process_schema.yaml"
@@ -148,10 +164,12 @@ def clean_timeseries() -> pd.DataFrame:
         except Exception as e:
             logger.error(f"Timeseries schema validation failed (data will still be written): {e}")
 
-    CLEANED_DATA_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = CLEANED_DATA_DIR / "timeseries.parquet"
-    df.to_parquet(out_path, index=False)
-    logger.info(f"Saved timeseries parquet: {out_path}")
+    target_path = (
+        Path(out_path) if out_path is not None else CLEANED_DATA_DIR / "timeseries.parquet"
+    )
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(target_path, index=False)
+    logger.info(f"Saved timeseries parquet: {target_path}")
 
     return df
 
