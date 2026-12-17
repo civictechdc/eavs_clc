@@ -24,10 +24,10 @@ columns:
     dtype: int64
 
   - raw_name: turnout_ed
-    dtype: int64
+    dtype: float64
 
   - raw_name: turnout_uocava
-    dtype: int64
+    dtype: float64
 
   - raw_name: turnout_mail
     dtype: int64
@@ -57,6 +57,10 @@ columns:
   - raw_name: reg_dup
     dtype: int64
 
+  # reg_updt = A3e in 2024 (replaces 2020-2022 split reg_injurischng + reg_outjurischng).
+  - raw_name: reg_updt
+    dtype: int64
+
   # reg_rej = A3f in the 2024 survey instrument (renumbered from A3e in 2022).
   - raw_name: reg_rej
     dtype: int64
@@ -65,6 +69,15 @@ columns:
     dtype: int64
 
   - raw_name: reg_outjurischng
+    dtype: int64
+
+  - raw_name: reg_oth1
+    dtype: int64
+
+  - raw_name: reg_oth2
+    dtype: int64
+
+  - raw_name: reg_oth3
     dtype: int64
 
   # --- Section A: Registration by channel ---
@@ -140,6 +153,54 @@ columns:
   - raw_name: regrej_stagncy
     dtype: int64
 
+  - raw_name: regtot_automatic
+    dtype: int64
+
+  - raw_name: regrej_automatic
+    dtype: int64
+
+  - raw_name: regtot_recruit
+    dtype: int64
+
+  - raw_name: regrej_recruit
+    dtype: int64
+
+  - raw_name: regtot_nonnvra
+    dtype: int64
+
+  - raw_name: regrej_nonnvra
+    dtype: int64
+
+  - raw_name: regtot_drives
+    dtype: int64
+
+  - raw_name: regrej_drives
+    dtype: int64
+
+  - raw_name: regtot_polls
+    dtype: int64
+
+  - raw_name: regrej_polls
+    dtype: int64
+
+  - raw_name: regtot_oth1
+    dtype: int64
+
+  - raw_name: regtot_oth2
+    dtype: int64
+
+  - raw_name: regtot_oth3
+    dtype: int64
+
+  - raw_name: regrej_oth1
+    dtype: int64
+
+  - raw_name: regrej_oth2
+    dtype: int64
+
+  - raw_name: regrej_oth3
+    dtype: int64
+
   # --- Section A: Confirmation notices ---
   - raw_name: confnotc_tot
     dtype: int64
@@ -155,10 +216,34 @@ columns:
   - raw_name: remov_tot
     dtype: int64
 
+  - raw_name: remov_moved
+    dtype: int64
+
+  - raw_name: remov_death
+    dtype: int64
+
   - raw_name: remov_convic
     dtype: int64
 
   - raw_name: remov_novote
+    dtype: int64
+
+  - raw_name: remov_incomp
+    dtype: int64
+
+  - raw_name: remov_voterreq
+    dtype: int64
+
+  - raw_name: remov_duplicate
+    dtype: int64
+
+  - raw_name: remov_oth1
+    dtype: int64
+
+  - raw_name: remov_oth2
+    dtype: int64
+
+  - raw_name: remov_oth3
     dtype: int64
 
   # --- Section C (mail/UOCAVA transmittal and rejection) ---
@@ -213,6 +298,30 @@ columns:
   - raw_name: mail_rej_noapp
     dtype: int64
 
+  - raw_name: mail_rej_nosecrenvel
+    dtype: int64
+
+  - raw_name: mail_rej_postmark
+    dtype: int64
+
+  - raw_name: mail_rej_ineligible
+    dtype: int64
+
+  - raw_name: mail_rej_noeosign
+    dtype: int64
+
+  - raw_name: mail_rej_oth1
+    dtype: int64
+
+  - raw_name: mail_rej_oth2
+    dtype: int64
+
+  - raw_name: mail_rej_oth3
+    dtype: int64
+
+  - raw_name: mail_rej_oth4
+    dtype: int64
+
   # --- Section E: Provisional ballots ---
   - raw_name: prov_tot
     dtype: int64
@@ -258,4 +367,19 @@ columns:
     dtype: int64
 
   - raw_name: prov_rej_alreadyvoted
+    dtype: int64
+
+  - raw_name: prov_rej_tot
+    dtype: int64
+
+  - raw_name: prov_rej_oth1
+    dtype: int64
+
+  - raw_name: prov_rej_oth2
+    dtype: int64
+
+  - raw_name: prov_rej_oth3
+    dtype: int64
+
+  - raw_name: prov_rej_oth4
     dtype: int64
