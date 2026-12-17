@@ -1,0 +1,58 @@
+schema_type: dataframe
+version: 0.23.1
+strict: false
+coerce: false
+columns:
+  FIPSCode:
+    dtype: str
+    nullable: true
+    required: true
+    checks: {str_matches: '^(\d{2}|\d{5}|\d{10})$'}
+  county_fips:
+    dtype: str
+    nullable: true
+    required: true
+    checks: {str_matches: '^\d{5}$'}
+  Jurisdiction_Name:
+    dtype: str
+    nullable: false
+    required: true
+  State_Full:
+    dtype: str
+    nullable: false
+    required: true
+  State_Abbr:
+    dtype: str
+    nullable: false
+    required: true
+    checks: {str_matches: '^[A-Z]{2}$'}
+  Year:
+    dtype: int64[pyarrow]
+    nullable: false
+    required: true
+    checks:
+      isin: [2004, 2006, 2008, 2010, 2012, 2014, 2016, 2018, 2020, 2022, 2024, 2026, 2028, 2030]
+  turnout_tot: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  regist_tot: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  regist_actv: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  reg_tot: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  reg_valid: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  reg_updt: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  reg_rej: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  remov_tot: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  remov_moved: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  remov_death: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  remov_convic: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  remov_novote: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  remov_incomp: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  remov_voterreq: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  remov_duplicate: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  mail_trans_tot: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  mail_ret: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  mail_count: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  mail_rej_tot: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  prov_tot: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  prov_countfull: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  prov_countpart: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  prov_rej: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
+  prov_oth: {nullable: true, required: true, checks: {greater_than_or_equal_to: 0}}
