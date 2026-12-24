@@ -172,3 +172,4 @@ cython_debug/
 #.idea/
 eavs/build_dashboard.py
 eavs/build_dashboard_p2.py
+.DS_Store
