@@ -15,3 +15,7 @@ lint:
 format:
     ruff format
     ruff check --fix
+
+# Run pytest regression suite
+test:
+    uv run pytest -v
