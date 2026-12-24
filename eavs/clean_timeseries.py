@@ -8,6 +8,15 @@ from yaml import safe_load
 
 from eavs.config import CLEANED_DATA_DIR, RAW_DATA_DIR
 from eavs.fips import derive_county_fips, normalize_fips_series, normalize_state_full
+from eavs.sentinels import ID_COLUMNS, clean_sentinels
+
+PARQUET_KWARGS = {
+    "index": False,
+    "engine": "pyarrow",
+    "compression": "zstd",
+    "compression_level": 3,
+    "write_statistics": True,
+}
 
 COLUMN_METADATA_DIR = Path(__file__).parent / "assets" / "column_mappings"
 
@@ -55,8 +64,8 @@ def clean_timeseries(
     writes `data/cleaned/timeseries.parquet`. Columns are kept as EAC stem names;
     no renaming is done.
 
-    Pandera schema validation runs if `eavs/assets/timeseries_process_schema.yaml`
-    exists (currently absent); failures are logged but do not abort the write.
+    Missing-data codes become empty. The result is checked against
+    `eavs/assets/timeseries_process_schema.yaml`; a failure stops the run.
     """
     year = "timeseries"
     version = "2.0"
@@ -109,7 +118,6 @@ def clean_timeseries(
                 data_path,
                 converters=read_converters or None,
                 dtype_backend="pyarrow",
-                na_values=["Does not apply", "Data not available", "Valid skip"],
             )
         else:
             df = pd.read_excel(
@@ -117,7 +125,6 @@ def clean_timeseries(
                 engine="calamine",
                 dtype_backend="pyarrow",
                 converters=read_converters or None,
-                na_values=["Does not apply", "Data not available", "Valid skip"],
             )
     except Exception as e:
         raise RuntimeError(f"Failed to load timeseries file {data_path}") from e
@@ -154,22 +161,44 @@ def clean_timeseries(
     if "Year" in df.columns:
         df["Year"] = pd.to_numeric(df["Year"], errors="coerce").astype(pd.ArrowDtype(pa.int64()))
 
-    # Pandera schema validation — failures are logged, write still proceeds.
+    tracked_numeric = [
+        c["raw_name"]
+        for c in metadata
+        if not c.get("dtype", "").startswith("str") and c["raw_name"] != "Year"
+    ]
+    df, anomalies_df = clean_sentinels(df, numeric_hint_cols=tracked_numeric)
+    if not anomalies_df.empty:
+        logger.warning(f"Quarantined {len(anomalies_df)} non-sentinel negative value(s).")
+
+    sort_cols = [c for c in ("Year", "State_Abbr", "FIPSCode", "Jurisdiction_Name") if c in df]
+    if sort_cols:
+        df = df.sort_values(sort_cols, kind="mergesort", na_position="last").reset_index(drop=True)
+
+    # Fail fast on any surviving negative numeric values or Pandera schema errors.
+    neg_cols = {
+        c: int((df[c] < 0).fillna(False).sum())
+        for c in df.columns
+        if c not in ID_COLUMNS
+        and pd.api.types.is_numeric_dtype(df[c])
+        and not pd.api.types.is_bool_dtype(df[c])
+        and (df[c] < 0).fillna(False).any()
+    }
+    if neg_cols:
+        raise ValueError(f"Negative values remain after sentinel cleaning: {neg_cols}")
+
     schema_path = Path(__file__).parent / "assets" / "timeseries_process_schema.yaml"
-    if schema_path.exists():
-        try:
-            ts_schema = from_yaml(schema_path)
-            ts_schema.validate(df)
-            logger.info("Timeseries schema validation passed.")
-        except Exception as e:
-            logger.error(f"Timeseries schema validation failed (data will still be written): {e}")
+    from_yaml(schema_path).validate(df)
+    logger.info("Timeseries schema validation passed.")
 
     target_path = (
         Path(out_path) if out_path is not None else CLEANED_DATA_DIR / "timeseries.parquet"
     )
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(target_path, index=False)
-    logger.info(f"Saved timeseries parquet: {target_path}")
+    df.to_parquet(target_path, **PARQUET_KWARGS)
+    anomalies_df.to_parquet(
+        target_path.with_name(f"{target_path.stem}_negative_anomalies.parquet"), **PARQUET_KWARGS
+    )
+    logger.info(f"Saved ZSTD timeseries parquet + anomaly log: {target_path}")
 
     return df
 
