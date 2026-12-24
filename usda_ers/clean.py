@@ -2,10 +2,10 @@ from pathlib import Path
 
 from loguru import logger
 import pandas as pd
-from pandera.io import from_yaml
 import pyarrow as pa
 from yaml import safe_load
 
+from eavs.fips import derive_county_fips, normalize_fips_series
 from usda_ers.config import (
     RAW_DATA_DIR, 
     PROC_DATA_DIR, 
@@ -116,52 +116,29 @@ def clean_uic_2024():
     return df
 
 
-def merge_ERS_to_EAVS(ers_df: pd.DataFrame, eavs_df: pd.DataFrame):    
-    # Find out ID data frames for each source based on jurisdiction and state abbr
-    # Note: this is because of mismatch of the type of FIPS code used
-    #       e.g. in EAVS ~ varying length (2, 5, 10) & some 0-padded, while ERS const=5 number      
-    eavs_idf = (
-        eavs_df.reset_index()
-        .filter(['fips_code','jurisdiction_name','state_abbr'])
-        .drop_duplicates(ignore_index=True)
+def merge_ERS_to_EAVS(ers_df: pd.DataFrame, eavs_df: pd.DataFrame) -> pd.DataFrame:
+    """Left-join county-level ERS metadata onto EAVS rows via 5-digit county_fips."""
+    index_name = eavs_df.index.name
+    working = eavs_df.reset_index() if index_name is not None else eavs_df.copy()
+    fips_col = "FIPSCode" if "FIPSCode" in working.columns else "fips_code"
+    state_col = "State_Abbr" if "State_Abbr" in working.columns else "state_abbr"
+
+    if "county_fips" not in working.columns:
+        state_series = working[state_col] if state_col in working.columns else None
+        working["county_fips"] = derive_county_fips(working[fips_col], state_series)
+    else:
+        working["county_fips"] = working["county_fips"].astype(pd.ArrowDtype(pa.string()))
+
+    ers_clean = ers_df.copy()
+    ers_clean["county_fips"] = normalize_fips_series(ers_clean["ers_fips_code"])
+    drop_cols = [c for c in ("ers_fips_code", "jurisdiction_name", "state_abbr") if c in ers_clean]
+    ers_clean = ers_clean.drop(columns=drop_cols).drop_duplicates(subset=["county_fips"])
+
+    merged = working.merge(ers_clean, on="county_fips", how="left")
+    assert len(merged) == len(working), (
+        f"ERS merge changed row count: {len(working)}->{len(merged)}"
     )
-
-    ers_idf = (
-        ers_df.filter(['ers_fips_code','jurisdiction_name','state_abbr'])
-        .drop_duplicates(ignore_index=True)    
-    )
-
-    # Merge ID dataframes to find/check common counties
-    merged_idf = eavs_idf.merge(ers_idf, how='left')
-
-    assert (
-        merged_idf.query('not ers_fips_code.isna()')
-        ['fips_code'].str.endswith("00000").all()
-    ), 'Expected the FIPS codes from EVAS of common counties to end with "00000"'
-
-    merged_idf = (
-        merged_idf
-        .query('not ers_fips_code.isna()')
-        .query('fips_code.str.replace(r"00000$","",regex=True) == ers_fips_code', engine='python')
-        .reset_index(drop=True)
-    )
-
-    # Finalize ERS
-    ers_df = (
-        ers_df
-        .merge(merged_idf,how='right')
-        .drop(columns='ers_fips_code')
-    )
-
-    # Finalize EAVS
-    eavs_df = (
-        eavs_df
-        .reset_index()
-        .merge(ers_df, how='left')
-        .set_index('year')
-    )
-    
-    return eavs_df
+    return merged.set_index(index_name) if index_name and index_name in merged.columns else merged
 
 def main():
     ers_df = None
