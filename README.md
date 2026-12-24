@@ -94,7 +94,9 @@ uv run -m eavs.export_tableau     # writes data/processed/tableau/tableau_{total
 
 #### CVAP input (external)
 
-`aggregate` reads the Census Bureau's [CVAP special tabulation](https://www.census.gov/programs-surveys/decennial-census/about/voting-rights/cvap/2020-2024-CVAP.html) from the 2020-2024 ACS 5-year estimates (only the `Total` row of the State file is used). This file is not fetched by `eavs.download`. Download the [CSV zip](https://www2.census.gov/programs-surveys/decennial/rdo/datasets/2024/2024-cvap/CVAP_2020-2024_ACS_csv_files.zip) (57.5 MB) and unzip it into `data/external/CVAP_2020-2024_ACS_csv_files/`. The `State.csv` used here has SHA-256 `5790ddaa5455bea0342b7408fa618e635f4ee7271aab1bffef47b9439aab5300`.
+`aggregate` reads the Census Bureau's [CVAP special tabulation](https://www.census.gov/programs-surveys/decennial-census/about/voting-rights/cvap/2020-2024-CVAP.html) from the 2020-2024 ACS 5-year estimates (only the `Total` row of the State file is used). This file is not fetched by `eavs.download`. Download the [CSV zip](https://www2.census.gov/programs-surveys/decennial/rdo/datasets/2024/2024-cvap/CVAP_2020-2024_ACS_csv_files.zip) (57.5 MB) and unzip it into `data/external/CVAP_2020-2024_ACS_csv_files/`. The `State.csv` in the zip has SHA-256 `1fd9a6fb9a3c87a5fcf4568e26376261d50c2345b25711d9bb2d74f10021e35b` (downloaded 2026-12-23).
+
+One CVAP estimate, centred on 2022, is used for all three elections, so `registration_rate` is approximate. It is above 1.0 in 30 state-years, and `aggregate` lists them in a warning. Do not publish registration rates for any year without saying so.
 
 #### Data cleaning
 

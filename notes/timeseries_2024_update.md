@@ -1,7 +1,7 @@
 # Timeseries 2024 Update: Findings
 
 **Branch:** `eavs-timeseries-2024`
-**Original findings:** 2026-09-22 (Claude Code supported session). **Updated:** 2026-10-14, after the column-name change described in section 2.
+**Original findings:** 2026-09-22 (Claude Code supported session). **Updated:** 2026-10-14, after the column-name change described in section 2, and 2026-12-23, after the FIPS, missing-code and coverage changes.
 
 ---
 
@@ -41,17 +41,20 @@ Columns summed to state level, with the 2024 instrument item code for reference 
 - Version hardcode `"1.0"` changed to `"2.0"`.
 - File selection guard: raises `RuntimeError` if more than one non-Appended-Labels spreadsheet exists in the version folder.
 - Load-time check: every column listed in the yaml must exist in the file. One `RuntimeError` lists all missing columns (replaces the earlier critical-column check and the non-critical warning).
-- No rename step. `FIPSCode` is zero-padded to 5 characters and `Year` is converted to a nullable integer.
+- No rename step. `Year` is an Arrow `int64`.
+- `FIPSCode` keeps the full code: 5 digits for counties and Wisconsin municipalities, 10 for towns and city election boards. Lost leading zeros are restored (3 or 4 digits become 5, 9 become 10). `county_fips` is the 5-digit county, and is empty where the code does not identify one (Wisconsin, for example). See `eavs/fips.py`.
+- `State_Full` spellings are made consistent ("AMERICAN SAOMOA", and two names for the U.S. Virgin Islands). A state with more than one spelling stops the run.
+- Missing-data codes (-66, -77, -88, -99) become empty. `timeseries_missingness.parquet`, `timeseries_sentinels.parquet` and `timeseries_negative_anomalies.parquet` record what was removed.
 - Bare `except: pass` blocks converted to `logger.warning(...)`.
 - `load_column_mapping` raises `RuntimeError` if the YAML exists but has no entry for the requested version.
 - Numeric dtypes are not enforced at read time (avoids Arrow truncation on fractional historical data); only string dtypes are enforced.
 - `load_all_mappings()` fallback removed.
-- Schema validation does not run: the code checks for `timeseries_process_schema.yaml`, and that file does not exist.
+- The result is checked against `timeseries_process_schema.yaml`. A failure stops the run.
 
 ### 4. `eavs/aggregate.py` (new file in this PR)
-- Aggregates the cleaned timeseries to state-year level for `YEARS = [2020, 2022, 2024]`: sums 14 EAC columns, sets negative missing codes to missing before summing, merges CVAP by state (with a row-count assert), and computes registration, turnout, registration-rejection, purge, mail-rejection and provisional-rejection rates.
+- Aggregates the cleaned timeseries to state-year level for `YEARS = [2020, 2022, 2024]`: sums the EAC columns in `SUM_COLS`, sets negative missing codes to missing before summing, merges CVAP by state (with a row-count assert), and computes registration, turnout, registration-rejection, purge, mail-rejection and provisional-rejection rates.
 - `provisional_rejection_rate` denominator is E1b+E1c+E1d+E1e per EAC Appendix D, with `fillna(0)` for each component.
-- Known anomalous state-years are nulled via `_NULLIFY` (see section D).
+- Except for `registration_rate` and `turnout_rate_cvap`, which divide state totals by CVAP, each rate uses only jurisdictions that reported both numbers, and is empty when they cover less than 80% of the state (see section D).
 - Writes `data/processed/state_rates.parquet`.
 ---
 
@@ -79,19 +82,19 @@ Outputs from the previous committed code were saved outside the repo before the 
 ## Known limits and open questions
 
 ### A. CVAP vintage
-`State.csv` is the Census Bureau's CVAP special tabulation from the 2020-2024 ACS 5-year estimates (the folder includes Census's CVAP_2020-2024_ACS_documentation_v1.pdf; SHA-256 in the README). Earlier notes said 2018-2022, which the folder contents do not support. Limit: one 5-year estimate, centred on 2022, is applied by state to the 2020, 2022 and 2024 elections, so `registration_rate` is approximate and exceeds 1.0 in 30 state-years. Do not publish 2024 registration rates without addressing this.
+`State.csv` is the Census Bureau's CVAP special tabulation from the 2020-2024 ACS 5-year estimates (the folder includes Census's CVAP_2020-2024_ACS_documentation_v1.pdf; SHA-256 in the README). Earlier notes said 2018-2022, which the folder contents do not support. Limit: one 5-year estimate, centred on 2022, is applied by state to the 2020, 2022 and 2024 elections, so `registration_rate` is approximate and exceeds 1.0 in 30 state-years. Do not publish registration rates for any of the three years without addressing this.
 
 ### B. Provisional denominator fill assumption
 `prov_oth` (E1e) is null for about 56% of 2024 jurisdictions and is treated as 0. If jurisdictions omit E1e instead of reporting 0, the denominator is understated and rates overstated. Cross-check high-rate states (AR 79%, DE 93%) against state-reported figures.
 
-### C. Negative `reg_rej` at jurisdiction level (pre-existing)
-Jurisdiction-level `reg_rej` has negative values in 2024 for WI (1,851 rows), ME (497), VT (247), CT (169), MT (56), IA (99), MS (82), OR (36), SC (46), UT (28), WY (23) and others. At state level all values are non-negative. Do not display jurisdiction-level rejection rates on dashboards.
+### C. Negative `reg_rej` at jurisdiction level
+Resolved. The negative values were missing-data codes, and the cleaned file no longer has any.
 
-### D. `_NULLIFY` list
-It covers ME 2020/2022 and SD 2022. Review SD 2020 and any new 2024 anomalies.
+### D. Coverage rule instead of `_NULLIFY`
+The hand-written `_NULLIFY` list is gone. Rates below 80% coverage are empty, and each rate has a `_coverage_share` column. High provisional rejection rates (DE and MI 2024, 93%) are still worth checking against state figures.
 
-### E. No schema validation
-`timeseries_process_schema.yaml` does not exist, so no validation runs. If it is created, it must use the EAC column names (for example `remov_tot`).
+### E. Schema validation
+Runs on every build, using the EAC column names.
 
 ### F. Sub-channel column definitions
 2024 stems such as `regtot_stagncy` and `regtot_nvra` follow the User Guide definitions and may not match 2022 categories (state agency versus disability agency; NVRA versus mandatory/discretionary). They are not used in `aggregate.py`. Check the guide before any sub-channel analysis. `regist_tot` and `regist_actv` are null for North Dakota (no registration system; expected).
@@ -103,4 +106,4 @@ The file this pipeline reads (`EAVS_Time_Series_2004_2024.xlsx`) is jurisdiction
 2008 has 4,624 rows in this file versus 4,527 jurisdictions in the published EAVS report. 2006 has only 3,122 rows. Not yet investigated.
 
 ### I. Reason columns
-Only `remov_convic` and `remov_novote` are listed in the yaml. Other removal columns (moved, death, and others) and some mail and provisional rejection columns are in the output but are not named or used in aggregation.
+`aggregate.py` sums every removal reason (`remov_*`). `export_tableau.py` writes the reasons for rejected mail and provisional ballots.
